@@ -17,6 +17,7 @@ from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
     IncludeLaunchDescription,
+    TimerAction,  # これを追加
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -26,19 +27,19 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
     # Declare the game_launcher argument
-    game_launcher_arg = DeclareLaunchArgument(
-        "game_launcher",
-        default_value="",
-        description="Path to the game launcher executable",
-    )
+    # game_launcher_arg = DeclareLaunchArgument(
+    #     "game_launcher",
+    #     default_value="",
+    #     description="Path to the game launcher executable",
+    # )
 
-    launch_game_launcher = ExecuteProcess(
-        cmd=[
-            LaunchConfiguration("game_launcher"),
-            "-bg_ConnectToAssetProcessor=0",
-        ],
-        output="screen",
-    )
+    # launch_game_launcher = ExecuteProcess(
+    #     cmd=[
+    #         LaunchConfiguration("game_launcher"),
+    #         "-bg_ConnectToAssetProcessor=0",
+    #     ],
+    #     output="screen",
+    # )
 
     launch_moveit = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -48,13 +49,22 @@ def generate_launch_description():
         )
     )
 
-    launch_robotic_manipulation = Node(
-        package="robotic_manipulation",
-        executable="robotic_manipulation",
-        output="screen",
-        parameters=[
-            {"use_sim_time": True},
-        ],
+    # robotic_manipulationを遅延起動
+    launch_robotic_manipulation_delayed = TimerAction(
+        period=15.0,  # 15秒遅延（MoveItが完全に起動するまで待機）
+        actions=[
+            Node(
+                package="robotic_manipulation",
+                executable="robotic_manipulation",
+                output="screen",
+                parameters=[
+                    {"use_sim_time": True},
+                ],
+                remappings=[
+                    ('joint_states', '/isaac_joint_states'),  # これを追加
+                ],
+            )
+        ]
     )
 
     launch_openset = IncludeLaunchDescription(
@@ -68,10 +78,10 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            game_launcher_arg,
-            launch_game_launcher,
+            # game_launcher_arg,
+            # launch_game_launcher,
             launch_openset,
             launch_moveit,
-            launch_robotic_manipulation,
+            launch_robotic_manipulation_delayed,  # 遅延版を使用
         ]
     )
