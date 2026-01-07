@@ -22,8 +22,9 @@ from langchain.chat_models.base import BaseChatModel
 from rai.initialization import get_llm_model_direct
 
 
-def parse_tool_calling_benchmark_args():
-    parser = argparse.ArgumentParser(description="Run the Tool Calling Agent Benchmark")
+def parse_base_benchmark_args(description: str, default_out_subdir: str):
+    """Parse common benchmark arguments shared across different benchmark types."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
         "--model-name",
         type=str,
@@ -31,11 +32,27 @@ def parse_tool_calling_benchmark_args():
         required=True,
     )
     parser.add_argument("--vendor", type=str, help="Vendor of the model", required=True)
+
+    now = datetime.now()
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default=f"src/rai_bench/rai_bench/experiments/{default_out_subdir}/{now.strftime('%Y-%m-%d_%H-%M-%S')}",
+        help="Output directory for results and logs",
+    )
+    return parser
+
+
+def parse_tool_calling_benchmark_args():
+    parser = parse_base_benchmark_args(
+        "Run the Tool Calling Agent Benchmark", "tool_calling"
+    )
     parser.add_argument(
         "--extra-tool-calls",
         type=int,
+        nargs="+",
         help="Number of extra tools calls agent can make and still pass the task",
-        default=0,
+        default=[0],
     )
     parser.add_argument(
         "--complexities",
@@ -43,7 +60,23 @@ def parse_tool_calling_benchmark_args():
         nargs="+",
         choices=["easy", "medium", "hard"],
         default=["easy", "medium", "hard"],
-        help="Complexity levels to include in the benchmark",
+        help="Complexity levels of tasks to include in the benchmark",
+    )
+    parser.add_argument(
+        "--prompt-detail",
+        type=str,
+        nargs="+",
+        choices=["brief", "descriptive"],
+        default=["brief", "descriptive"],
+        help="Prompt detail level to include in the benchmark",
+    )
+    parser.add_argument(
+        "--n-shots",
+        type=int,
+        nargs="+",
+        choices=[0, 2, 5],
+        default=[0, 2, 5],
+        help="Number of examples in system prompt for few-shot prompting",
     )
     parser.add_argument(
         "--task-types",
@@ -52,42 +85,26 @@ def parse_tool_calling_benchmark_args():
         choices=[
             "basic",
             "manipulation",
-            "navigation",
             "custom_interfaces",
-            "spatial_reasoning",
         ],
         default=[
             "basic",
             "manipulation",
-            "navigation",
             "custom_interfaces",
-            "spatial_reasoning",
         ],
         help="Types of tasks to include in the benchmark",
-    )
-    now = datetime.now()
-    parser.add_argument(
-        "--out-dir",
-        type=str,
-        default=f"src/rai_bench/rai_bench/experiments/tool_calling/{now.strftime('%Y-%m-%d_%H-%M-%S')}",
-        help="Output directory for results and logs",
     )
     return parser.parse_args()
 
 
 def parse_manipulation_o3de_benchmark_args():
-    parser = argparse.ArgumentParser(description="Run the Manipulation O3DE Benchmark")
-    parser.add_argument(
-        "--model-name",
-        type=str,
-        help="Model name to use for benchmarking",
-        required=True,
+    parser = parse_base_benchmark_args(
+        "Run the Manipulation O3DE Benchmark", "o3de_manipulation"
     )
-    parser.add_argument("--vendor", type=str, help="Vendor of the model", required=True)
     parser.add_argument(
         "--o3de-config-path",
         type=str,
-        required=True,
+        default="src/rai_bench/rai_bench/manipulation_o3de/predefined/configs/o3de_config.yaml",
         help="Path to the O3DE configuration file",
     )
     parser.add_argument(
@@ -98,32 +115,35 @@ def parse_manipulation_o3de_benchmark_args():
         default=["trivial", "easy", "medium", "hard", "very_hard"],
         help="Difficulty levels to include in the benchmark",
     )
-    now = datetime.now()
-    parser.add_argument(
-        "--out-dir",
-        type=str,
-        default=f"src/rai_bench/rai_bench/experiments/o3de_manipulation/{now.strftime('%Y-%m-%d_%H-%M-%S')}",
-        help="Output directory for results and logs",
-    )
     return parser.parse_args()
 
 
-def define_benchmark_logger(out_dir: Path) -> logging.Logger:
+def parse_vlm_benchmark_args():
+    parser = parse_base_benchmark_args("Run the VLM Benchmark", "vlm_benchmark")
+    return parser.parse_args()
+
+
+def define_benchmark_logger(out_dir: Path, level: int = logging.INFO) -> logging.Logger:
     log_file = out_dir / "benchmark.log"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     file_handler = logging.FileHandler(log_file)
-    file_handler.setLevel(logging.INFO)
+    file_handler.setLevel(level)
     formatter = logging.Formatter(
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
     file_handler.setFormatter(formatter)
 
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    console_handler.setFormatter(formatter)
+
     bench_logger = logging.getLogger("Benchmark logger")
     for handler in bench_logger.handlers:
         bench_logger.removeHandler(handler)
-    bench_logger.setLevel(logging.INFO)
+    bench_logger.setLevel(level)
     bench_logger.addHandler(file_handler)
+    bench_logger.addHandler(console_handler)
 
     return bench_logger
 

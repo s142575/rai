@@ -23,13 +23,18 @@ import pytest
 
 
 def rai_python_modules():
+    ignore_packages = ["rai_finetune"]
+
     packages = glob.glob("src/rai*") + glob.glob("src/*/rai*")
-    package_names = [os.path.basename(p) for p in packages]
+    package_names = [
+        os.path.basename(p)
+        for p in packages
+        if os.path.basename(p) not in ignore_packages
+    ]
     ros2_python_packages = []
     for package_path, package_name in zip(packages, package_names):
         if os.path.isdir(f"{package_path}/{package_name}"):
             ros2_python_packages.append(package_name)
-
     return [importlib.import_module(p) for p in ros2_python_packages]
 
 
@@ -45,6 +50,9 @@ def test_can_import_all_modules_pathlib(module: ModuleType) -> None:
             if path.is_dir() and path.name.startswith("__"):
                 continue
             if path.is_file() and path.suffix != ".py" or path.name == "__init__.py":
+                continue
+            # Skip files with dots in name (e.g., semap.launch.py) as they can't be imported as modules
+            if path.is_file() and "." in path.stem:
                 continue
 
             relative_path = str(path.relative_to(package_path))

@@ -32,7 +32,7 @@ from rai.tools.ros2 import (
     Nav2Toolkit,
 )
 from rai.tools.time import WaitForSecondsTool
-from rai_open_set_vision.tools import GetGrabbingPointTool
+from rai_perception.tools import GetGrabbingPointTool
 
 from rai_whoami import EmbodimentInfo
 
@@ -50,7 +50,7 @@ def initialize_agent() -> Runnable[ReActAgentState, ReActAgentState]:
         "examples/embodiments/rosbotxl_embodiment.json"
     )
 
-    connector = ROS2Connector(executor_type="multi_threaded")
+    connector = ROS2Connector(executor_type="multi_threaded", use_sim_time=True)
     tools: List[BaseTool] = [
         GetROS2TransformConfiguredTool(
             connector=connector,

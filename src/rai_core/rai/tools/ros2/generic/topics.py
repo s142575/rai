@@ -15,6 +15,7 @@
 import json
 from typing import Any, Dict, List, Literal, Tuple, Type
 
+import rclpy.time
 import rosidl_runtime_py.set_message
 import rosidl_runtime_py.utilities
 from cv_bridge import CvBridge
@@ -136,11 +137,11 @@ class GetROS2ImageTool(BaseROS2Tool):
         msg_type = type(message.payload)
         if msg_type == Image:
             image = CvBridge().imgmsg_to_cv2(  # type: ignore
-                message.payload, desired_encoding="bgr8"
+                message.payload, desired_encoding="rgb8"
             )
         elif msg_type == CompressedImage:
             image = CvBridge().compressed_imgmsg_to_cv2(  # type: ignore
-                message.payload, desired_encoding="bgr8"
+                message.payload, desired_encoding="rgb8"
             )
         else:
             raise ValueError(
@@ -160,44 +161,60 @@ class GetROS2TopicsNamesAndTypesTool(BaseROS2Tool):
         topics_and_types = self.connector.get_topics_names_and_types()
         if all([self.readable is None, self.writable is None, self.forbidden is None]):
             response = [
-                {"topic": topic, "type": type} for topic, type in topics_and_types
+                {"topic": topic, "type": topic_type}
+                for topic, topic_type in topics_and_types
             ]
             return "\n".join([stringify_dict(topic) for topic in response])
-        else:
-            readable_and_writable_topics: List[Dict[str, Any]] = []
-            readable_topics: List[Dict[str, Any]] = []
-            writable_topics: List[Dict[str, Any]] = []
 
-            for topic, type in topics_and_types:
-                if self.is_readable(topic) and self.is_writable(topic):
-                    readable_and_writable_topics.append({"topic": topic, "type": type})
-                    continue
-                if self.is_readable(topic):
-                    readable_topics.append({"topic": topic, "type": type})
-                if self.is_writable(topic):
-                    writable_topics.append({"topic": topic, "type": type})
+        readable_and_writable_topics: List[Dict[str, Any]] = []
+        readable_topics: List[Dict[str, Any]] = []
+        writable_topics: List[Dict[str, Any]] = []
 
-            text_response = "\n".join(
+        for topic, topic_type in topics_and_types:
+            should_include, is_readable_topic, is_writable_topic = (
+                self._check_permission_and_include(topic, check_readable=True)
+            )
+            if not should_include:
+                continue
+
+            category = self._categorize(is_readable_topic, is_writable_topic)
+            if category is None:
+                continue
+
+            topic_dict = {"topic": topic, "type": topic_type}
+
+            if category == "readable_and_writable":
+                readable_and_writable_topics.append(topic_dict)
+            elif category == "readable":
+                readable_topics.append(topic_dict)
+            elif category == "writable":
+                writable_topics.append(topic_dict)
+
+        text_response = "\n".join(
+            [
+                stringify_dict(topic_description)
+                for topic_description in readable_and_writable_topics
+            ]
+        )
+        if readable_topics:
+            if text_response:
+                text_response += "\n"
+            text_response += "Readable topics:\n" + "\n".join(
                 [
                     stringify_dict(topic_description)
-                    for topic_description in readable_and_writable_topics
+                    for topic_description in readable_topics
                 ]
             )
-            if readable_topics:
-                text_response += "\nReadable topics:" + "\n".join(
-                    [
-                        stringify_dict(topic_description)
-                        for topic_description in readable_topics
-                    ]
-                )
-            if writable_topics:
-                text_response += "\nWritable topics:" + "\n".join(
-                    [
-                        stringify_dict(topic_description)
-                        for topic_description in writable_topics
-                    ]
-                )
-            return text_response
+        if writable_topics:
+            if text_response:
+                text_response += "\n"
+            text_response += "Writable topics:\n" + "\n".join(
+                [
+                    stringify_dict(topic_description)
+                    for topic_description in writable_topics
+                ]
+            )
+        return text_response
 
 
 class GetROS2MessageInterfaceToolInput(BaseModel):
@@ -243,10 +260,34 @@ class GetROS2TransformTool(BaseROS2Tool):
     description: str = "Get the transform between two frames"
     args_schema: Type[GetROS2TransformToolInput] = GetROS2TransformToolInput
 
+    # Staleness threshold in seconds (10 missed cycles at 10Hz = 1 second)
+    STALE_TRANSFORM_THRESHOLD_SEC: float = 1.0
+
     def _run(self, target_frame: str, source_frame: str, timeout_sec: float) -> str:
         transform = self.connector.get_transform(
             target_frame=target_frame,
             source_frame=source_frame,
             timeout_sec=timeout_sec,
         )
-        return stringify_dict(ros2_message_to_dict(transform))
+
+        transform_time = rclpy.time.Time.from_msg(transform.header.stamp)
+        current_time = self.connector._node.get_clock().now()
+
+        age_seconds = (current_time - transform_time).nanoseconds / 1e9
+
+        result = stringify_dict(ros2_message_to_dict(transform))
+
+        # Add clear warning for stale data at the beginning of response
+        if abs(age_seconds) > self.STALE_TRANSFORM_THRESHOLD_SEC:
+            if age_seconds == float("inf"):
+                result = (
+                    "WARNING: Robot position data has invalid timestamp (potentially stale). The robot may have moved since then.\n\n"
+                    + result
+                )
+            else:
+                result = (
+                    f"WARNING: Robot position data is {age_seconds:.1f} seconds old (potentially stale). The robot may have moved since then.\n\n"
+                    + result
+                )
+
+        return result

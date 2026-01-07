@@ -23,6 +23,8 @@ pytest-timeout = "^2.3.1"
 catkin-pkg = "^1.0.0"
 setuptools = "58.2.0"
 # setuptools 78.1.0
+pytest-cov = "^7.0.0"
+
 
 [tool.poetry.group.docs]
 optional = true
@@ -41,6 +43,13 @@ optional = true
 [tool.poetry.group.s2s.dependencies]
 rai_s2s = {path = "src/rai_s2s", develop = true, extras = ["all"]}
 
+[tool.poetry.group.semap]
+optional = true
+
+[tool.poetry.group.semap.dependencies]
+rai_semap = {path = "src/rai_semap", develop = true}
+
+
 [tool.poetry.group.simbench]
 optional = true
 
@@ -48,14 +57,11 @@ optional = true
 rai_sim = {path = "src/rai_sim", develop = true}
 rai_bench = {path = "src/rai_bench", develop = true}
 
-[tool.poetry.group.openset]
+[tool.poetry.group.perception]
 optional = true
 
-[tool.poetry.group.openset.dependencies]
-torch = "^2.3.1"
-torchvision = "^0.18.1"
-rf-groundingdino = "^0.2.0"
-sam2 = { git = "https://github.com/RobotecAI/Grounded-SAM-2", branch = "main" }
+[tool.poetry.group.perception.dependencies]
+rai_perception = {path = "src/rai_extensions/rai_perception", develop = true}
 
 [tool.poetry.group.nomad]
 optional = true
